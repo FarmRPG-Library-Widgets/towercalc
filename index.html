@@ -264,13 +264,19 @@ if (params.has("from")) $("from").value = params.get("from");
 if (params.has("to")) $("to").value = params.get("to");
 // Report our height to the parent page so it can size the iframe to fit.
 // Parents that don't listen for this simply ignore it (fixed height= still applies).
-const sendHeight = () => parent.postMessage(
-  { type: "frpg-iframe-height", height: Math.ceil(document.documentElement.scrollHeight) }, "*");
-new ResizeObserver(sendHeight).observe(document.body);
+// Measure the body, not the document: the document is never shorter than the
+// frame, which would stop the frame from ever shrinking.
+const sendHeight = () => {
+  if (parent === window) return;
+  parent.postMessage(
+    { type: "frpg-iframe-height", height: Math.ceil(document.body.getBoundingClientRect().height) }, "*");
+};
+if (typeof ResizeObserver === "function") new ResizeObserver(sendHeight).observe(document.body);
 addEventListener("load", sendHeight);
 $("from").addEventListener("input", calc);
 $("to").addEventListener("input", calc);
 calc();
+["from", "to"].forEach(id => $(id).addEventListener("input", () => setTimeout(sendHeight, 0)));
 </script>
 </body>
 </html>
