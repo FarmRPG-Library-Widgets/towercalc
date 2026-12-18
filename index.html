@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tower Climb Cost Calculator</title>
+<style>
+  :root {
+    --bg: transparent; --card: #ffffff; --text: #222; --muted: #666;
+    --border: #d6d6d6; --accent: #6495ed; --row: #f4f7fd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --card: #1e1f22; --text: #e8e8e8; --muted: #a0a0a0;
+            --border: #3a3b3f; --row: #26282d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 8px; background: var(--bg); color: var(--text);
+         font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .card { max-width: 560px; margin: 0 auto; background: var(--card);
+          border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  h1 { margin: 0 0 12px; font-size: 18px; color: var(--accent); text-align: center; }
+  .inputs { display: flex; gap: 12px; flex-wrap: wrap; }
+  label { flex: 1 1 140px; font-size: 13px; color: var(--muted); }
+  input { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; font-size: 16px;
+          color: var(--text); background: transparent;
+          border: 1px solid var(--border); border-radius: 6px; }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .error { color: #d9534f; font-size: 13px; min-height: 18px; margin: 6px 0 0; }
+  .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .stat { background: var(--row); border-radius: 8px; padding: 10px; text-align: center; }
+  .stat .v { font-size: 20px; font-weight: 700; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat.wide { grid-column: 1 / -1; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+  th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Tower Climb Cost Calculator</h1>
+  <div class="inputs">
+    <label>Current tower level
+      <input id="from" type="number" min="0" step="1" value="0" inputmode="numeric">
+    </label>
+    <label>Target tower level
+      <input id="to" type="number" min="1" step="1" value="100" inputmode="numeric">
+    </label>
+  </div>
+  <div class="error" id="err"></div>
+
+  <div class="totals">
+    <div class="stat wide"><div class="v" id="silver">–</div><div class="k">Total Silver</div></div>
+    <div class="stat"><div class="v" id="ak">–</div><div class="k">Ascension Knowledge</div></div>
+    <div class="stat"><div class="v" id="income">–</div><div class="k">Extra daily Silver income</div></div>
+  </div>
+
+  <table>
+    <thead><tr><th>Levels</th><th>Silver per level</th><th>Count</th><th>Subtotal</th></tr></thead>
+    <tbody id="breakdown"></tbody>
+  </table>
+
+  <p class="note" id="note"></p>
+</div>
+
+<script>
+/* ===== Edit these to match the game ===== */
+// Each tier: levels [min, max] inclusive, silver cost = level * multiplier.
+// Use max: Infinity for the open-ended top tier.
+const TIERS = [
+  { min: 1,   max: 100,      mult: 50e6  },
+  { min: 101, max: 199,      mult: 100e6 },
+  { min: 200, max: 300,      mult: 300e6 },
+  { min: 301, max: Infinity, mult: 500e6 },
+];
+const AK_PER_LEVEL = 100;
+const DAILY_INCOME_PER_LEVEL = 5e6;
+const MAX_LEVEL = 1000; // sanity cap for inputs
+/* ======================================== */
+
+const $ = id => document.getElementById(id);
+
+function fmt(n) {
+  const units = [[1e15, "Q"], [1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
+  for (const [v, s] of units) {
+    if (n >= v) return +(n / v).toFixed(n / v >= 100 ? 1 : 3) + s;
+  }
+  return n.toLocaleString();
+}
+const full = n => n.toLocaleString("en-US");
+
+// Sum of integers a..b inclusive
+const rangeSum = (a, b) => (a + b) * (b - a + 1) / 2;
+
+function calc() {
+  const from = Math.floor(Number($("from").value));
+  const to = Math.floor(Number($("to").value));
+  const err = $("err");
+  err.textContent = "";
+
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to < 1) {
+    err.textContent = "Enter whole numbers (current can be 0).";
+    return clear();
+  }
+  if (to > MAX_LEVEL) { err.textContent = `Target must be ${MAX_LEVEL} or less.`; return clear(); }
+  if (to <= from) { err.textContent = "Target must be higher than your current level."; return clear(); }
+
+  // Levels to unlock: from+1 .. to
+  let total = 0;
+  const rows = [];
+  for (const t of TIERS) {
+    const a = Math.max(t.min, from + 1);
+    const b = Math.min(t.max, to);
+    if (a > b) continue;
+    const sub = t.mult * rangeSum(a, b);
+    total += sub;
+    rows.push(`<tr><td>${a === b ? a : a + "–" + b}</td><td>level × ${fmt(t.mult)}</td>` +
+              `<td>${b - a + 1}</td><td title="${full(sub)}">${fmt(sub)}</td></tr>`);
+  }
+  const levels = to - from;
+
+  $("silver").textContent = fmt(total);
+  $("silver").title = full(total);
+  $("ak").textContent = full(levels * AK_PER_LEVEL);
+  $("income").textContent = "+" + fmt(levels * DAILY_INCOME_PER_LEVEL);
+  $("breakdown").innerHTML = rows.join("");
+
+  const notes = [];
+  if (to > 100 && from < 199) notes.push("Levels 101–199 also need Mega Masteries (one per 4 levels).");
+  if (to >= 200) notes.push("Levels 200+ need specific Mega/Grand Masteries — see the Tower Masteries page.");
+  $("note").textContent = notes.join(" ");
+}
+
+function clear() {
+  ["silver", "ak", "income"].forEach(id => $(id).textContent = "–");
+  $("breakdown").innerHTML = "";
+  $("note").textContent = "";
+}
+
+// Allow ?from=30&to=100 in the URL to prefill
+const params = new URLSearchParams(location.search);
+if (params.has("from")) $("from").value = params.get("from");
+if (params.has("to")) $("to").value = params.get("to");
+
+$("from").addEventListener("input", calc);
+$("to").addEventListener("input", calc);
+calc();
+</script>
+</body>
+</html>
