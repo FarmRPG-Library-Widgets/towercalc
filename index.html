@@ -66,10 +66,10 @@
   <h1>Tower Climb Cost Calculator</h1>
   <div class="inputs">
     <label>Current tower level
-      <input id="from" type="number" min="0" step="1" value="0" inputmode="numeric">
+      <input id="from" type="number" min="0" max="349" step="1" value="0" inputmode="numeric">
     </label>
     <label>Target tower level
-      <input id="to" type="number" min="1" step="1" value="100" inputmode="numeric">
+      <input id="to" type="number" min="1" max="350" step="1" value="100" inputmode="numeric">
     </label>
   </div>
   <div class="error" id="err"></div>
@@ -128,7 +128,7 @@ const TIERS = [
 ];
 const AK_PER_LEVEL = 100;
 const DAILY_INCOME_PER_LEVEL = 5e6;
-const MAX_LEVEL = 1000;
+const MAX_LEVEL = 350; // highest level the calculator supports
 // Levels 101-199: total Mega Masteries (any items) needed to unlock level L
 const GENERIC_MM_FIRST = 101, GENERIC_MM_LAST = 199, LEVELS_PER_GENERIC_MM = 4;
 const genericMMFor = L => Math.ceil((L - 100) / LEVELS_PER_GENERIC_MM);
@@ -205,7 +205,10 @@ function calc() {
     $("err").textContent = "Enter whole numbers (current can be 0).";
     return clear();
   }
-  if (to > MAX_LEVEL) { $("err").textContent = `Target must be ${MAX_LEVEL} or less.`; return clear(); }
+  if (from >= MAX_LEVEL || to > MAX_LEVEL) {
+    $("err").textContent = `Out of range: this calculator only covers tower levels up to ${MAX_LEVEL}.`;
+    return clear();
+  }
   if (to <= from) { $("err").textContent = "Target must be higher than your current level."; return clear(); }
 
   const s = silver(from, to);
