@@ -41,6 +41,9 @@
   th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); vertical-align: top; }
   th:first-child, td:first-child { text-align: left; }
   th { color: var(--muted); font-weight: 600; }
+  td.dim { color: var(--muted); }
+  #breakdown td { white-space: nowrap; }
+  @media (max-width: 440px) { table { font-size: 12px; } th, td { padding: 6px 4px; } }
   .lvl td:nth-child(2), .lvl th:nth-child(2) { text-align: left; }
   .callout { background: var(--row); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
   .callout b { color: var(--mm); }
@@ -81,7 +84,7 @@
   </div>
 
   <table>
-    <thead><tr><th>Levels</th><th>Silver per level</th><th>Count</th><th>Subtotal</th></tr></thead>
+    <thead><tr><th>Levels</th><th title="Silver cost to unlock each level = level × this amount">Silver cost</th><th>AK required</th><th title="Total Mega Masteries (any items) needed in your profile">Mega Masteries</th><th>Subtotal</th></tr></thead>
     <tbody id="breakdown"></tbody>
   </table>
 
@@ -161,8 +164,14 @@ function silver(from, to) {
     if (a > b) continue;
     const sub = t.mult * rangeSum(a, b);
     total += sub;
-    rows.push(`<tr><td>${a === b ? a : a + "–" + b}</td><td>level × ${fmt(t.mult)}</td>` +
-              `<td>${b - a + 1}</td><td title="${full(sub)}">${fmt(sub)}</td></tr>`);
+    // Generic Mega Masteries only apply to levels 101-199 (a total you need, not per level)
+    const gA = Math.max(GENERIC_MM_FIRST, a), gB = Math.min(GENERIC_MM_LAST, b);
+    const mmCell = gA <= gB
+      ? `<td title="Have at least this many Mega Masteries (any items) by level ${gB}">${genericMMFor(gB)}</td>`
+      : `<td class="dim">—</td>`;
+    rows.push(`<tr><td>${a === b ? a : a + "–" + b}</td><td>level×${fmt(t.mult)}</td>` +
+              `<td>${full((b - a + 1) * AK_PER_LEVEL)}</td>${mmCell}` +
+              `<td title="${full(sub)}">${fmt(sub)}</td></tr>`);
   }
   return { total, rows };
 }
