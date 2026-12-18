@@ -8,17 +8,21 @@
   :root {
     --bg: transparent; --card: #ffffff; --text: #222; --muted: #666;
     --border: #d6d6d6; --accent: #6495ed; --row: #f4f7fd;
+    --mm: #7b4fd6; --mm-bg: #f1ebff; --gm: #b7791f; --gm-bg: #fdf3e1;
   }
   @media (prefers-color-scheme: dark) {
     :root { --card: #1e1f22; --text: #e8e8e8; --muted: #a0a0a0;
-            --border: #3a3b3f; --row: #26282d; }
+            --border: #3a3b3f; --row: #26282d;
+            --mm: #b79cff; --mm-bg: #2c2540; --gm: #f0b85a; --gm-bg: #3a2f1c; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 8px; background: var(--bg); color: var(--text);
          font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  .card { max-width: 560px; margin: 0 auto; background: var(--card);
+  .card { max-width: 600px; margin: 0 auto; background: var(--card);
           border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
   h1 { margin: 0 0 12px; font-size: 18px; color: var(--accent); text-align: center; }
+  h2 { margin: 18px 0 8px; font-size: 15px; color: var(--accent);
+       border-top: 1px solid var(--border); padding-top: 14px; }
   .inputs { display: flex; gap: 12px; flex-wrap: wrap; }
   label { flex: 1 1 140px; font-size: 13px; color: var(--muted); }
   input { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; font-size: 16px;
@@ -31,11 +35,30 @@
   .stat .v { font-size: 20px; font-weight: 700; }
   .stat .k { font-size: 12px; color: var(--muted); }
   .stat.wide { grid-column: 1 / -1; }
+  .stat.mm .v { color: var(--mm); }
+  .stat.gm .v { color: var(--gm); }
   table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
-  th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); }
+  th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); vertical-align: top; }
   th:first-child, td:first-child { text-align: left; }
   th { color: var(--muted); font-weight: 600; }
-  .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .lvl td:nth-child(2), .lvl th:nth-child(2) { text-align: left; }
+  .callout { background: var(--row); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .callout b { color: var(--mm); }
+  .listhead { font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
+  .listhead.mm { color: var(--mm); } .listhead.gm { color: var(--gm); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 190px; overflow-y: auto;
+           padding: 2px; }
+  .chip { font-size: 12px; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+  .chip small { opacity: .7; margin-left: 4px; }
+  .chip.mm { background: var(--mm-bg); color: var(--mm); }
+  .chip.gm { background: var(--gm-bg); color: var(--gm); }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); }
+  .scroll { max-height: 260px; overflow-y: auto; margin-top: 6px; }
+  .tag { font-size: 11px; font-weight: 700; margin-right: 4px; }
+  .tag.mm { color: var(--mm); } .tag.gm { color: var(--gm); }
+  .note { font-size: 12px; color: var(--muted); margin-top: 12px; }
+  .hidden { display: none; }
 </style>
 </head>
 <body>
@@ -62,13 +85,41 @@
     <tbody id="breakdown"></tbody>
   </table>
 
+  <section id="mastery" class="hidden">
+    <h2>Masteries required</h2>
+
+    <div id="genericBox" class="callout hidden"></div>
+
+    <div id="specificBox" class="hidden">
+      <div class="totals">
+        <div class="stat mm"><div class="v" id="mmCount">0</div><div class="k">Specific Mega Masteries</div></div>
+        <div class="stat gm"><div class="v" id="gmCount">0</div><div class="k">Specific Grand Masteries</div></div>
+      </div>
+
+      <div id="mmHead" class="listhead mm">Mega Master these items</div>
+      <div id="mmList" class="chips"></div>
+
+      <div id="gmHead" class="listhead gm">Grand Master these items</div>
+      <div id="gmList" class="chips"></div>
+
+      <details>
+        <summary>Show level-by-level requirements</summary>
+        <div class="scroll">
+          <table class="lvl">
+            <thead><tr><th>Level</th><th>Requires</th></tr></thead>
+            <tbody id="levelRows"></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  </section>
+
   <p class="note" id="note"></p>
 </div>
 
 <script>
 /* ===== Edit these to match the game ===== */
 // Each tier: levels [min, max] inclusive, silver cost = level * multiplier.
-// Use max: Infinity for the open-ended top tier.
 const TIERS = [
   { min: 1,   max: 100,      mult: 50e6  },
   { min: 101, max: 199,      mult: 100e6 },
@@ -77,10 +128,19 @@ const TIERS = [
 ];
 const AK_PER_LEVEL = 100;
 const DAILY_INCOME_PER_LEVEL = 5e6;
-const MAX_LEVEL = 1000; // sanity cap for inputs
+const MAX_LEVEL = 1000;
+// Levels 101-199: total Mega Masteries (any items) needed to unlock level L
+const GENERIC_MM_FIRST = 101, GENERIC_MM_LAST = 199, LEVELS_PER_GENERIC_MM = 4;
+const genericMMFor = L => Math.ceil((L - 100) / LEVELS_PER_GENERIC_MM);
+// Specific masteries by level, from the [[Tower Masteries]] library page.
+// mm = Mega Mastery items, gm = Grand Mastery items.
+const MASTERIES = {"201":{"mm":["Board"],"gm":[]},"202":{"mm":["Twine"],"gm":[]},"203":{"mm":["Iron Ring"],"gm":[]},"204":{"mm":["Skipjack"],"gm":[]},"205":{"mm":["Purple Butterfly Fish"],"gm":[]},"206":{"mm":["Rope"],"gm":[]},"207":{"mm":["Crab"],"gm":[]},"208":{"mm":["Mushroom"],"gm":[]},"209":{"mm":["Clam Shell"],"gm":[]},"210":{"mm":["Conch Shell"],"gm":[]},"211":{"mm":["Fishing Net"],"gm":[]},"212":{"mm":["Sand"],"gm":[]},"213":{"mm":["Frosteye"],"gm":[]},"214":{"mm":["Crowfish"],"gm":[]},"215":{"mm":["Torch Fish"],"gm":[]},"216":{"mm":["Mackerel"],"gm":[]},"217":{"mm":["Green Barracuda"],"gm":[]},"218":{"mm":["Bullfish"],"gm":[]},"219":{"mm":["Drum"],"gm":[]},"220":{"mm":["Mushroom Paste"],"gm":[]},"221":{"mm":["Starfish","Green Jellyfish"],"gm":[]},"222":{"mm":["Swordfish","Steel Wire"],"gm":[]},"223":{"mm":["Bone Fish","Sunfish"],"gm":[]},"224":{"mm":["Flamejack","Blue Sea Bass"],"gm":[]},"225":{"mm":["Barracuda","Clownfish"],"gm":[]},"226":{"mm":["Red Starfish","Stingray"],"gm":[]},"227":{"mm":["Shimmer Stone","Iron Cup"],"gm":[]},"228":{"mm":["Green Chromis","Pearl"],"gm":[]},"229":{"mm":["Blue Crab","Sea Catfish"],"gm":[]},"230":{"mm":["Plumbfish","Bluegill"],"gm":[]},"231":{"mm":["Leather","Jellyfish"],"gm":[]},"232":{"mm":["Blue Tiger Fish","Spiral Shell"],"gm":[]},"233":{"mm":["Horseshoe","Serpent Eel"],"gm":[]},"234":{"mm":["Crappie","Ruby Coral"],"gm":[]},"235":{"mm":["Blue Shell","White Parchment"],"gm":[]},"236":{"mm":["Redgill","Yarn"],"gm":[]},"237":{"mm":["Puffer","Seahorse"],"gm":[]},"238":{"mm":["Emerald","Fluorifish"],"gm":[]},"239":{"mm":["Sturdy Shield","Orange Juice"],"gm":[]},"240":{"mm":["Marlin","Ruby Fish"],"gm":[]},"241":{"mm":["Nailed Board","Fancy Pipe"],"gm":[]},"242":{"mm":["Lemonade","Ruby"],"gm":[]},"243":{"mm":["Black Powder","Bucket"],"gm":[]},"244":{"mm":["Globber","Broom"],"gm":[]},"245":{"mm":["Blue Catfish","Carp"],"gm":[]},"246":{"mm":["Shimmer Topaz","Flarefin"],"gm":[]},"247":{"mm":["Jade","Garnet"],"gm":[]},"248":{"mm":["Wooden Box","Wooden Shield"],"gm":[]},"249":{"mm":["Awl","Chum"],"gm":[]},"250":{"mm":["Ladder","Wooden Button","Large Net"],"gm":[]},"251":{"mm":["Steel"],"gm":[]},"252":{"mm":["Seeker"],"gm":[]},"253":{"mm":["Shrimp"],"gm":[]},"254":{"mm":["Largemouth Bass"],"gm":[]},"255":{"mm":["Glassback"],"gm":[]},"256":{"mm":["Small Prawn"],"gm":[]},"257":{"mm":["Garnet Ring"],"gm":[]},"258":{"mm":["Sea Crest"],"gm":[]},"259":{"mm":["Unpolished Shimmer Stone"],"gm":[]},"260":{"mm":["Sturdy Box"],"gm":[]},"261":{"mm":["Yellow Perch"],"gm":[]},"262":{"mm":["Stone Jelly"],"gm":[]},"263":{"mm":["Ice Shark"],"gm":[]},"264":{"mm":["Jumbo Fish"],"gm":[]},"265":{"mm":["Glass Orb"],"gm":[]},"266":{"mm":["Orcafish"],"gm":[]},"267":{"mm":["Wooden Plank"],"gm":[]},"268":{"mm":["Speckled Grouper"],"gm":[]},"269":{"mm":["Glass Bottle"],"gm":[]},"270":{"mm":["Fish Bones"],"gm":[]},"271":{"mm":["Treasure Chest"],"gm":[]},"272":{"mm":["Mussel"],"gm":[]},"273":{"mm":["Wooden Barrel"],"gm":[]},"274":{"mm":["Trout"],"gm":[]},"275":{"mm":["Wooden Table","Peppers"],"gm":[]},"276":{"mm":["Catfish","Peas"],"gm":[]},"277":{"mm":["Butter Churn","Crossbow"],"gm":[]},"278":{"mm":["Mulberry Snapper","Looking Glass"],"gm":[]},"279":{"mm":["MIAB","Bottle Rocket"],"gm":[]},"280":{"mm":["Green Dye","Lantern"],"gm":[]},"281":{"mm":["Flier","Blue Dye"],"gm":[]},"282":{"mm":["Wagon Wheel","Wooden Sword"],"gm":[]},"283":{"mm":["Carrot","Emerald Ring"],"gm":[]},"284":{"mm":["Lemon Quartz Ring","Pearl Necklace"],"gm":[]},"285":{"mm":["Amethyst Necklace","Magnifying Glass"],"gm":[]},"286":{"mm":["Wooden Spear","Aquamarine Ring"],"gm":[]},"287":{"mm":["Ruby Ring","Glass Jar"],"gm":[]},"288":{"mm":["Giant Squid","Magicite"],"gm":[]},"289":{"mm":["Hammer","Axe","Shovel"],"gm":[]},"290":{"mm":["Scissors","Potato","Pitchfork"],"gm":[]},"291":{"mm":["Octopus","Green Shield","Wooden Bow"],"gm":[]},"292":{"mm":["Explosive","Leather Diary","Green Twine"],"gm":[]},"293":{"mm":["Coin Purse","Blue Purse","Green Scarf"],"gm":[]},"294":{"mm":["Shimmer Ring","Salt","Pickaxe"],"gm":[]},"295":{"mm":["Fancy Guitar","Fancy Pan Flute","Fancy Drum"],"gm":[]},"296":{"mm":["Red Dye","Beet","Leather Bag"],"gm":[]},"297":{"mm":["Horn Canteen","Mystic Ring","Green Parchment"],"gm":[]},"298":{"mm":["Hourglass","Essence of Slime","Wrench"],"gm":[]},"299":{"mm":["Jade Charm","Sturdy Sword","Red Trunk"],"gm":[]},"300":{"mm":["Wizard Hat","Sewing Needle","Water Lily"],"gm":[]},"301":{"mm":[],"gm":["Corn Oil","Cotton","Basic Pillow"]},"302":{"mm":["Slimeback","Splatfish","Magenta Growth"],"gm":[]},"303":{"mm":["Boghead Snapper","Bog Barnacle","Slime Egg Shell"],"gm":[]},"304":{"mm":[],"gm":["Leather Belt","Brown Dye","Oak Table"]},"305":{"mm":[],"gm":["Yellow Dye","Canoe","Gold Ruby Ring"]},"306":{"mm":[],"gm":["Crown of Clover","Cloth","Yellow Shirt"]},"307":{"mm":[],"gm":["Orange Scarf","Crab Claw","White Dye"]},"308":{"mm":["Glass Eye Urchin"],"gm":["Veggie Juice","Bamboo Rope"]},"309":{"mm":[],"gm":["Tin Scraps","Bamboo Trellis","Silk"]},"310":{"mm":[],"gm":["Tie Dye Scarf","Gazebo","Gold Garnet Ring"]},"311":{"mm":[],"gm":["Bamboo Chair","Barbed Wire"]},"312":{"mm":[],"gm":["Yellow Scarf","Fire Ant Farm"]},"313":{"mm":[],"gm":["Step Ladder","Orange Shirt"]},"314":{"mm":[],"gm":["Energy Coil","Black Dye"]},"315":{"mm":[],"gm":["Reinforced Helmet","Gold Lemon Quartz Ring","Steel Vise"]},"316":{"mm":[],"gm":["Yellow Bag","Leather Helmet"]},"317":{"mm":[],"gm":["Gold Aquamarine Ring","Handsaw"]},"318":{"mm":[],"gm":["Yellow Butterfly","Acorn Butter"]},"319":{"mm":["Spoon"],"gm":["Strong Paste"]},"320":{"mm":["Blubberfish","Reaver Claw"],"gm":["Corn Husk Doll"]},"321":{"mm":["Green Diary","Sturdy Bow"],"gm":[]},"322":{"mm":[],"gm":["Power Monitor","Bamboo Fence"]},"323":{"mm":[],"gm":["Spiked Shell","Black Scarf"]},"324":{"mm":["Red Twine"],"gm":["Spool of Copper"]},"325":{"mm":["Cloth","Gold Ring","Tin Scraps"],"gm":[]},"326":{"mm":[],"gm":["Red Shirt","Black Shirt"]},"327":{"mm":["Blue Twine"],"gm":["Propeller Hat"]},"328":{"mm":["Sunflower"],"gm":["Wine"]},"329":{"mm":[],"gm":["Pair of Boots","Black Twine"]},"330":{"mm":[],"gm":["Red Diary","White Twine","Magus Hat"]},"331":{"mm":[],"gm":["Runestone 04","Orange Twine"]},"332":{"mm":["Linked Lantern"],"gm":["Kill Switch"]},"333":{"mm":[],"gm":["Brown Cloak","Glowing Lantern"]},"334":{"mm":["Oak Table"],"gm":["Grand Piano"]},"335":{"mm":["Iced Tea","Leather Belt"],"gm":["Red Brick"]},"336":{"mm":["Seaweed"],"gm":["Yellow Twine","Black Bag"]},"337":{"mm":["Purple Twine"],"gm":["White Scarf","Orange Dye"]},"338":{"mm":["Orange Scarf"],"gm":["Frost Shield","Mayonnaise"]},"339":{"mm":[],"gm":["Black Purse","Fancy Violin","Brown Bag"]},"340":{"mm":["Yellow Dye","Purple Diary"],"gm":["White Purse"]},"341":{"mm":[],"gm":["Butter","Joyful Ring","Purple Butterfly"]},"342":{"mm":["Bamboo Chair"],"gm":["Pinecone Bird Feeder","Sail Cloth"]},"343":{"mm":[],"gm":["Gold Jade Ring","Fancy Chair","Acid Extract"]},"344":{"mm":["Red Diary","Barbed Wire"],"gm":["Mushroom Stew"]},"345":{"mm":["Bamboo Trellis"],"gm":["Gold Carrot","Fancy Table"]},"346":{"mm":["Canoe"],"gm":["Re'taw Pail","Black Shield"]},"347":{"mm":["Corn","White Dye"],"gm":["Gold Peas"]},"348":{"mm":["Brown Bag"],"gm":["Engine","Ship Mast"]},"349":{"mm":["Propeller Hat","Watermelon"],"gm":["Sunflower Oil"]},"350":{"mm":["Tie Dye Scarf","Crown of Clover","Steel Plate"],"gm":[]}};
+const MASTERY_DATA_MAX = Math.max(...Object.keys(MASTERIES).map(Number));
 /* ======================================== */
 
 const $ = id => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 function fmt(n) {
   const units = [[1e15, "Q"], [1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
@@ -90,24 +150,9 @@ function fmt(n) {
   return n.toLocaleString();
 }
 const full = n => n.toLocaleString("en-US");
-
-// Sum of integers a..b inclusive
 const rangeSum = (a, b) => (a + b) * (b - a + 1) / 2;
 
-function calc() {
-  const from = Math.floor(Number($("from").value));
-  const to = Math.floor(Number($("to").value));
-  const err = $("err");
-  err.textContent = "";
-
-  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to < 1) {
-    err.textContent = "Enter whole numbers (current can be 0).";
-    return clear();
-  }
-  if (to > MAX_LEVEL) { err.textContent = `Target must be ${MAX_LEVEL} or less.`; return clear(); }
-  if (to <= from) { err.textContent = "Target must be higher than your current level."; return clear(); }
-
-  // Levels to unlock: from+1 .. to
+function silver(from, to) {
   let total = 0;
   const rows = [];
   for (const t of TIERS) {
@@ -119,31 +164,101 @@ function calc() {
     rows.push(`<tr><td>${a === b ? a : a + "–" + b}</td><td>level × ${fmt(t.mult)}</td>` +
               `<td>${b - a + 1}</td><td title="${full(sub)}">${fmt(sub)}</td></tr>`);
   }
-  const levels = to - from;
+  return { total, rows };
+}
 
-  $("silver").textContent = fmt(total);
-  $("silver").title = full(total);
+function masteries(from, to) {
+  // Generic Mega Masteries (any items) for levels 101-199
+  const gA = Math.max(GENERIC_MM_FIRST, from + 1);
+  const gB = Math.min(GENERIC_MM_LAST, to);
+  const generic = gA <= gB ? genericMMFor(gB) : 0;
+
+  // Specific items. Mega Mastery is the higher tier, so an item needing
+  // MM anywhere in the range is listed only under MM.
+  const mm = new Map(), gm = new Map(), rows = [];
+  for (let L = from + 1; L <= Math.min(to, MASTERY_DATA_MAX); L++) {
+    const r = MASTERIES[L];
+    if (!r || (!r.mm.length && !r.gm.length)) continue;
+    r.mm.forEach(n => mm.set(n, L));
+    r.gm.forEach(n => { if (!gm.has(n)) gm.set(n, L); });
+    const parts = [];
+    if (r.mm.length) parts.push(`<span class="tag mm">MM</span>${r.mm.map(esc).join(", ")}`);
+    if (r.gm.length) parts.push(`<span class="tag gm">GM</span>${r.gm.map(esc).join(", ")}`);
+    rows.push(`<tr><td>${L}</td><td>${parts.join("<br>")}</td></tr>`);
+  }
+  const upgraded = [];
+  for (const n of gm.keys()) if (mm.has(n)) { upgraded.push(n); gm.delete(n); }
+  return { generic, gA, gB, mm, gm, rows, upgraded };
+}
+
+function chips(map, cls) {
+  return [...map].map(([n, L]) =>
+    `<span class="chip ${cls}" title="Needed for level ${L}">${esc(n)}<small>${L}</small></span>`).join("");
+}
+
+function calc() {
+  const from = Math.floor(Number($("from").value));
+  const to = Math.floor(Number($("to").value));
+  $("err").textContent = "";
+
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to < 1) {
+    $("err").textContent = "Enter whole numbers (current can be 0).";
+    return clear();
+  }
+  if (to > MAX_LEVEL) { $("err").textContent = `Target must be ${MAX_LEVEL} or less.`; return clear(); }
+  if (to <= from) { $("err").textContent = "Target must be higher than your current level."; return clear(); }
+
+  const s = silver(from, to);
+  const levels = to - from;
+  $("silver").textContent = fmt(s.total);
+  $("silver").title = full(s.total);
   $("ak").textContent = full(levels * AK_PER_LEVEL);
   $("income").textContent = "+" + fmt(levels * DAILY_INCOME_PER_LEVEL);
-  $("breakdown").innerHTML = rows.join("");
+  $("breakdown").innerHTML = s.rows.join("");
+
+  const m = masteries(from, to);
+  const hasSpecific = m.mm.size + m.gm.size > 0;
+  show("mastery", m.generic > 0 || hasSpecific);
+
+  show("genericBox", m.generic > 0);
+  if (m.generic > 0) {
+    $("genericBox").innerHTML =
+      `Levels ${m.gA === m.gB ? m.gA : m.gA + "–" + m.gB}: have at least <b>${m.generic}</b> ` +
+      `Mega Master${m.generic === 1 ? "y" : "ies"} in your profile ` +
+      `(any items count — 1 per ${LEVELS_PER_GENERIC_MM} levels above 100).`;
+  }
+
+  show("specificBox", hasSpecific);
+  if (hasSpecific) {
+    $("mmCount").textContent = m.mm.size;
+    $("gmCount").textContent = m.gm.size;
+    show("mmHead", m.mm.size > 0); show("mmList", m.mm.size > 0);
+    show("gmHead", m.gm.size > 0); show("gmList", m.gm.size > 0);
+    $("mmList").innerHTML = chips(m.mm, "mm");
+    $("gmList").innerHTML = chips(m.gm, "gm");
+    $("levelRows").innerHTML = m.rows.join("");
+  }
 
   const notes = [];
-  if (to > 100 && from < 199) notes.push("Levels 101–199 also need Mega Masteries (one per 4 levels).");
-  if (to >= 200) notes.push("Levels 200+ need specific Mega/Grand Masteries — see the Tower Masteries page.");
+  if (m.upgraded.length)
+    notes.push(`${m.upgraded.length} item${m.upgraded.length > 1 ? "s" : ""} needed as a Grand Mastery ` +
+               `earlier in your range ${m.upgraded.length > 1 ? "are" : "is"} later needed as a Mega Mastery, ` +
+               `so ${m.upgraded.length > 1 ? "they're" : "it's"} only listed under Mega Masteries.`);
+  if (to > MASTERY_DATA_MAX)
+    notes.push(`Mastery requirements above level ${MASTERY_DATA_MAX} aren't documented yet.`);
   $("note").textContent = notes.join(" ");
 }
 
 function clear() {
   ["silver", "ak", "income"].forEach(id => $(id).textContent = "–");
   $("breakdown").innerHTML = "";
+  show("mastery", false);
   $("note").textContent = "";
 }
 
-// Allow ?from=30&to=100 in the URL to prefill
 const params = new URLSearchParams(location.search);
 if (params.has("from")) $("from").value = params.get("from");
 if (params.has("to")) $("to").value = params.get("to");
-
 $("from").addEventListener("input", calc);
 $("to").addEventListener("input", calc);
 calc();
