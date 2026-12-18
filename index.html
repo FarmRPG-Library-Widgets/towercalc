@@ -5,84 +5,67 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tower Climb Cost Calculator</title>
 <style>
-  :root {
-    --bg: transparent; --card: #ffffff; --text: #222; --muted: #666;
-    --border: #d6d6d6; --accent: #6495ed; --row: #f4f7fd;
-    --mm: #7b4fd6; --mm-bg: #f1ebff; --gm: #b7791f; --gm-bg: #fdf3e1;
-  }
+  :root { --panel: #ffffff; --text: #111; --muted: #555; --line: #b5b5b5; --head: #e9e9e9; }
   @media (prefers-color-scheme: dark) {
-    :root { --card: #1e1f22; --text: #e8e8e8; --muted: #a0a0a0;
-            --border: #3a3b3f; --row: #26282d;
-            --mm: #b79cff; --mm-bg: #2c2540; --gm: #f0b85a; --gm-bg: #3a2f1c; }
+    :root { --panel: #1c1c1c; --text: #e6e6e6; --muted: #a8a8a8; --line: #4a4a4a; --head: #2c2c2c; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 8px; background: var(--bg); color: var(--text);
-         font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  .card { max-width: 600px; margin: 0 auto; background: var(--card);
-          border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
-  h1 { margin: 0 0 12px; font-size: 18px; color: var(--accent); text-align: center; }
-  h2 { margin: 18px 0 8px; font-size: 15px; color: var(--accent);
-       border-top: 1px solid var(--border); padding-top: 14px; }
-  .inputs { display: flex; gap: 12px; flex-wrap: wrap; }
-  label { flex: 1 1 140px; font-size: 13px; color: var(--muted); }
-  input { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; font-size: 16px;
-          color: var(--text); background: transparent;
-          border: 1px solid var(--border); border-radius: 6px; }
-  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
-  .error { color: #d9534f; font-size: 13px; min-height: 18px; margin: 6px 0 0; }
-  .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
-  .stat { background: var(--row); border-radius: 8px; padding: 10px; text-align: center; }
-  .stat .v { font-size: 20px; font-weight: 700; }
-  .stat .k { font-size: 12px; color: var(--muted); }
-  .stat.wide { grid-column: 1 / -1; }
-  .stat.mm .v { color: var(--mm); }
-  .stat.gm .v { color: var(--gm); }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
-  th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); vertical-align: top; }
+  body { margin: 0; padding: 6px; background: transparent; color: var(--text);
+         font: 13px/1.45 Verdana, Geneva, Tahoma, sans-serif; }
+  .panel { max-width: 620px; margin: 0 auto; background: var(--panel);
+           border: 1px solid var(--line); border-radius: 2px; padding: 10px 12px; }
+  h1 { margin: 0 0 10px; padding-bottom: 6px; font-size: 15px; border-bottom: 1px solid var(--line); }
+  h2 { margin: 16px 0 6px; font-size: 13px; }
+  .inputs { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  .inputs label { display: flex; align-items: center; gap: 6px; }
+  input { width: 80px; padding: 3px 5px; font: inherit; color: var(--text); background: var(--panel);
+          border: 1px solid var(--line); border-radius: 0; }
+  .error { color: #c62828; min-height: 18px; margin: 6px 0 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th, td { padding: 4px 6px; border: 1px solid var(--line); text-align: right; vertical-align: top; }
+  th { background: var(--head); font-weight: bold; }
   th:first-child, td:first-child { text-align: left; }
-  th { color: var(--muted); font-weight: 600; }
+  table.summary { width: auto; min-width: 60%; }
+  table.summary th { text-align: left; font-weight: normal; }
+  table.summary td { font-weight: bold; }
   td.dim { color: var(--muted); }
   #breakdown td { white-space: nowrap; }
-  @media (max-width: 440px) { table { font-size: 12px; } th, td { padding: 6px 4px; } }
   .lvl td:nth-child(2), .lvl th:nth-child(2) { text-align: left; }
-  .callout { background: var(--row); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
-  .callout b { color: var(--mm); }
-  .listhead { font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
-  .listhead.mm { color: var(--mm); } .listhead.gm { color: var(--gm); }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 190px; overflow-y: auto;
-           padding: 2px; }
-  .chip { font-size: 12px; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
-  .chip small { opacity: .7; margin-left: 4px; }
-  .chip.mm { background: var(--mm-bg); color: var(--mm); }
-  .chip.gm { background: var(--gm-bg); color: var(--gm); }
-  details { margin-top: 12px; }
-  summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); }
-  .scroll { max-height: 260px; overflow-y: auto; margin-top: 6px; }
-  .tag { font-size: 11px; font-weight: 700; margin-right: 4px; }
-  .tag.mm { color: var(--mm); } .tag.gm { color: var(--gm); }
-  .note { font-size: 12px; color: var(--muted); margin-top: 12px; }
+  @media (max-width: 440px) {
+    table { font-size: 12px; } th, td { padding: 3px 4px; } table.summary { width: 100%; }
+  }
+  ul.items { margin: 4px 0 0; padding: 4px 8px; list-style: disc inside;
+             display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); column-gap: 12px;
+             max-height: 190px; overflow-y: auto; border: 1px solid var(--line); }
+  ul.items li { display: list-item; }
+  ul.items .lv { color: var(--muted); }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; text-decoration: underline; }
+  .scroll { max-height: 260px; overflow-y: auto; }
+  .note { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
   .hidden { display: none; }
 </style>
 </head>
 <body>
-<div class="card">
+<div class="panel">
   <h1>Tower Climb Cost Calculator</h1>
   <div class="inputs">
-    <label>Current tower level
+    <label>Current level:
       <input id="from" type="number" min="0" max="349" step="1" value="0" inputmode="numeric">
     </label>
-    <label>Target tower level
+    <label>Target level:
       <input id="to" type="number" min="1" max="350" step="1" value="100" inputmode="numeric">
     </label>
   </div>
   <div class="error" id="err"></div>
 
-  <div class="totals">
-    <div class="stat wide"><div class="v" id="silver">–</div><div class="k">Total Silver</div></div>
-    <div class="stat"><div class="v" id="ak">–</div><div class="k">Ascension Knowledge</div></div>
-    <div class="stat"><div class="v" id="income">–</div><div class="k">Extra daily Silver income</div></div>
-  </div>
+  <table class="summary">
+    <tr><th>Total Silver</th><td id="silver">–</td></tr>
+    <tr><th>Ascension Knowledge</th><td id="ak">–</td></tr>
+    <tr><th>Extra daily Silver income</th><td id="income">–</td></tr>
+  </table>
 
+  <h2>Cost breakdown</h2>
   <table>
     <thead><tr><th>Levels</th><th title="Silver cost to unlock each level = level × this amount">Silver cost</th><th>AK required</th><th title="Total Mega Masteries (any items) needed in your profile">Mega Masteries</th><th>Subtotal</th></tr></thead>
     <tbody id="breakdown"></tbody>
@@ -91,22 +74,17 @@
   <section id="mastery" class="hidden">
     <h2>Masteries required</h2>
 
-    <div id="genericBox" class="callout hidden"></div>
+    <p id="genericBox" class="hidden" style="margin:4px 0"></p>
 
     <div id="specificBox" class="hidden">
-      <div class="totals">
-        <div class="stat mm"><div class="v" id="mmCount">0</div><div class="k">Specific Mega Masteries</div></div>
-        <div class="stat gm"><div class="v" id="gmCount">0</div><div class="k">Specific Grand Masteries</div></div>
-      </div>
+      <div id="mmHead"><b>Mega Mastery (<span id="mmCount">0</span> items)</b></div>
+      <ul id="mmList" class="items"></ul>
 
-      <div id="mmHead" class="listhead mm">Mega Master these items</div>
-      <div id="mmList" class="chips"></div>
-
-      <div id="gmHead" class="listhead gm">Grand Master these items</div>
-      <div id="gmList" class="chips"></div>
+      <div id="gmHead" style="margin-top:10px"><b>Grand Mastery (<span id="gmCount">0</span> items)</b></div>
+      <ul id="gmList" class="items"></ul>
 
       <details>
-        <summary>Show level-by-level requirements</summary>
+        <summary>Level-by-level requirements</summary>
         <div class="scroll">
           <table class="lvl">
             <thead><tr><th>Level</th><th>Requires</th></tr></thead>
@@ -191,8 +169,8 @@ function masteries(from, to) {
     r.mm.forEach(n => mm.set(n, L));
     r.gm.forEach(n => { if (!gm.has(n)) gm.set(n, L); });
     const parts = [];
-    if (r.mm.length) parts.push(`<span class="tag mm">MM</span>${r.mm.map(esc).join(", ")}`);
-    if (r.gm.length) parts.push(`<span class="tag gm">GM</span>${r.gm.map(esc).join(", ")}`);
+    if (r.mm.length) parts.push(`<b>MM:</b> ${r.mm.map(esc).join(", ")}`);
+    if (r.gm.length) parts.push(`<b>GM:</b> ${r.gm.map(esc).join(", ")}`);
     rows.push(`<tr><td>${L}</td><td>${parts.join("<br>")}</td></tr>`);
   }
   const upgraded = [];
@@ -202,7 +180,7 @@ function masteries(from, to) {
 
 function chips(map, cls) {
   return [...map].map(([n, L]) =>
-    `<span class="chip ${cls}" title="Needed for level ${L}">${esc(n)}<small>${L}</small></span>`).join("");
+    `<li>${esc(n)} <span class="lv">(${L})</span></li>`).join("");
 }
 
 function calc() {
